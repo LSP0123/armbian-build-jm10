@@ -56,7 +56,7 @@ jobs:
 
       - name: Install Python requirements
         run: |
-          sudo pip install --break-system-packages -r requirements.txt
+          sudo pip install --break-system-packages --ignore-installed -r requirements.txt
 
       - name: Fix ownership for build
         run: |
