@@ -6,15 +6,15 @@ on:
       pve_bridge_address:
         description: "PVE vmbr0 static address (CIDR, e.g. 192.168.9.210/24) — REQUIRED"
         required: true
-        default: "192.168.9.210/24"
+        default: "10.0.0.2/24"
       pve_bridge_gateway:
         description: "PVE vmbr0 gateway (e.g. 192.168.9.1) — optional"
         required: false
-        default: "192.168.9.1"
+        default: "10.0.0.1"
       pve_bridge_dns:
         description: "PVE vmbr0 DNS server (e.g. 192.168.9.101) — optional"
         required: false
-        default: "192.168.9.101"
+        default: "10.0.0.1"
       apt_update_mirror:
         description: "apt mirror for chroot apt-get update: china / none"
         required: false
