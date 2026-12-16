@@ -1,0 +1,128 @@
+name: "Build PVE Image"
+
+on:
+  workflow_dispatch:
+    inputs:
+      pve_bridge_address:
+        description: "PVE vmbr0 static address (CIDR, e.g. 192.168.9.210/24) — REQUIRED"
+        required: true
+        default: "192.168.9.210/24"
+      pve_bridge_gateway:
+        description: "PVE vmbr0 gateway (e.g. 192.168.9.1) — optional"
+        required: false
+        default: "192.168.9.1"
+      pve_bridge_dns:
+        description: "PVE vmbr0 DNS server (e.g. 192.168.9.101) — optional"
+        required: false
+        default: "192.168.9.101"
+      apt_update_mirror:
+        description: "apt mirror for chroot apt-get update: china / none"
+        required: false
+        default: "china"
+
+jobs:
+  build-pve:
+    name: "Build JM10 PVE Proxmox Image"
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      # ------------------------------------------------------------------
+      # Free up disk space — Armbian build needs ~50 GB, GH runner gives ~14 GB
+      # ------------------------------------------------------------------
+      - name: Free disk space
+        uses: descriptinc/free-disk-space@1b4b157593c6801212a2ed488c205e0a810b4592
+        with:
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
+
+      # ------------------------------------------------------------------
+      # Checkout the build framework (this repo IS the framework + JM10 patches)
+      # ------------------------------------------------------------------
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      # ------------------------------------------------------------------
+      # Install host dependencies
+      # ------------------------------------------------------------------
+      - name: Install build dependencies
+        run: |
+          sudo ./compile.sh requirements
+
+      - name: Install Python requirements
+        run: |
+          sudo pip install -r requirements.txt
+
+      - name: Fix ownership for build
+        run: |
+          sudo chown -R $USER:$USER .
+
+      # ------------------------------------------------------------------
+      # Build the PVE image
+      #
+      # Key parameters:
+      #   BOARD=yjh-jm10-3588       — JM10 board config
+      #   BRANCH=vendor            — Rockchip 6.1 vendor kernel (required for DSA + PVE)
+      #   RELEASE=trixie           — Debian 13 (required for Proxmox VE 9)
+      #   BUILD_DESKTOP=no         — no desktop, server/NAS use case
+      #   BUILD_MINIMAL=yes        — minimal package set
+      #   KERNEL_CONFIGURE=no      — non-interactive kernel config
+      #   PROXMOX=yes              — install Proxmox VE 9 on Armbian kernel
+      #   JM10_DSA_88E6390=yes     — enable MV88E6390X 8-port switch bridge
+      #   JM10_NET_BRIDGE_ADDRESS  — vmbr0 static IP (REQUIRED for PVE)
+      #   JM10_NET_BRIDGE_GATEWAY  — optional
+      #   JM10_NET_BRIDGE_DNS      — optional
+      #   APT_UPDATE_MIRROR        — china (Tsinghua) or none
+      # ------------------------------------------------------------------
+      - name: Build PVE image
+        run: |
+          ./compile.sh \
+            BOARD=yjh-jm10-3588 \
+            BRANCH=vendor \
+            RELEASE=trixie \
+            BUILD_DESKTOP=no \
+            BUILD_MINIMAL=yes \
+            KERNEL_CONFIGURE=no \
+            PROXMOX=yes \
+            JM10_DSA_88E6390=yes \
+            JM10_NET_BRIDGE_ADDRESS="${{ inputs.pve_bridge_address }}" \
+            JM10_NET_BRIDGE_GATEWAY="${{ inputs.pve_bridge_gateway }}" \
+            JM10_NET_BRIDGE_DNS="${{ inputs.pve_bridge_dns }}" \
+            APT_UPDATE_MIRROR="${{ inputs.apt_update_mirror }}" \
+            SHARE_LOG=yes \
+            EXPERT=yes
+
+      # ------------------------------------------------------------------
+      # Show build results
+      # ------------------------------------------------------------------
+      - name: List build artifacts
+        run: |
+          echo "=== Build output ==="
+          ls -lh output/images/ 2>/dev/null || echo "No images found"
+          echo ""
+          echo "=== Build logs (last 50 lines) ==="
+          ls output/logs/ 2>/dev/null | tail -5
+
+      # ------------------------------------------------------------------
+      # Upload artifacts
+      # ------------------------------------------------------------------
+      - name: Upload image artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: jm10-pve-image-${{ github.run_id }}
+          path: output/images/*.img*.xz
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Upload build logs
+        uses: actions/upload-artifact@v4
+        with:
+          name: jm10-pve-logs-${{ github.run_id }}
+          path: output/logs/
+          retention-days: 14
+          if-no-files-found: warn
