@@ -16,9 +16,9 @@ on:
         required: false
         default: "10.0.0.1"
       apt_update_mirror:
-        description: "apt mirror for chroot apt-get update: china / none"
+        description: "apt mirror for chroot apt-get update: none (upstream, recommended for GH runners) / china (Tsinghua)"
         required: false
-        default: "china"
+        default: "none"
 
 jobs:
   build-pve:
@@ -63,6 +63,17 @@ jobs:
           sudo chown -R $USER:$USER .
 
       # ------------------------------------------------------------------
+      # linux-headers-vendor-rk35xx postinst needs python3 to compile BPF
+      # tools, but the minimal-build chroot doesn't include it. Inject
+      # python3 into the board config's PACKAGE_LIST so it's installed
+      # before the headers package.
+      # ------------------------------------------------------------------
+      - name: Patch board config for python3
+        run: |
+          sed -i '/^BOARD_MAINTAINER=/a PACKAGE_LIST="python3"' config/boards/yjh-jm10-3588.csc
+          grep -n 'PACKAGE_LIST' config/boards/yjh-jm10-3588.csc
+
+      # ------------------------------------------------------------------
       # Build the PVE image
       #
       # Key parameters:
@@ -77,7 +88,7 @@ jobs:
       #   JM10_NET_BRIDGE_ADDRESS  — vmbr0 static IP (REQUIRED for PVE)
       #   JM10_NET_BRIDGE_GATEWAY  — optional
       #   JM10_NET_BRIDGE_DNS      — optional
-      #   APT_UPDATE_MIRROR        — china (Tsinghua) or none
+      #   APT_UPDATE_MIRROR        — none (upstream, default for GH runners) or china (Tsinghua)
       # ------------------------------------------------------------------
       - name: Build PVE image
         run: |
